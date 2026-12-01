@@ -143,6 +143,9 @@ class RoleAndMemberTests(RoomTestBase):
         RoomMember.objects.filter(room=self.room, user=self.member).update(
             role=RoomMember.Role.ADMIN
         )
+        RoomMember.objects.create(
+            room=self.room, user=self.stranger, role=RoomMember.Role.MEMBER
+        )
         response = self._promote(self.member, self.stranger, RoomMember.Role.ADMIN)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
