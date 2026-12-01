@@ -42,7 +42,7 @@ WebSockets and the React UI.
 | Search (users, rooms, events, markers) | ✅ |
 | PostgreSQL 17 — database `geoconnect` | ✅ |
 | Redis — Memurai service on `127.0.0.1:6379` (channel layer + presence) | ✅ |
-| Backend tests (72) and frontend tests (21) | ✅ |
+| Backend tests (75) and frontend tests (21) | ✅ |
 
 ---
 
