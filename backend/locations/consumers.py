@@ -90,38 +90,54 @@ class LocationConsumer(AsyncJsonWebsocketConsumer):
             "user": await self._public_user(self.user.id),
             **location.to_dict(),
         }
-        await self.channel_layer.group_send(
-            self.room_group,
-            {"type": "location_update", **payload},
-        )
+        # Sharing is a profile-wide setting, so update every room the user
+        # belongs to (not only the room where this socket was opened).
+        room_ids = await self._user_room_ids(self.user.id)
+        for room_id in room_ids:
+            group = f"location_room_{room_id}"
+            await self.channel_layer.group_send(
+                group,
+                {"type": "location_update", **payload},
+            )
 
         if sharing_just_enabled:
-            await self._notify_others(
+            await self._notify_rooms(
+                room_ids,
                 f"{self.user.username} started sharing their location",
                 Notification.Type.LOCATION_SHARED,
             )
-            await self.channel_layer.group_send(
-                self.room_group,
-                {"type": "location_shared", **payload},
-            )
+            for room_id in room_ids:
+                await self.channel_layer.group_send(
+                    f"location_room_{room_id}",
+                    {"type": "location_shared", **payload},
+                )
 
     async def _handle_stop_sharing(self):
         await database_sync_to_async(services.set_location_sharing)(self.user, False)
-        await self._notify_others(
+        room_ids = await self._user_room_ids(self.user.id)
+        await self._notify_rooms(
+            room_ids,
             f"{self.user.username} stopped sharing their location",
             Notification.Type.LOCATION_STOPPED,
         )
-        await self.channel_layer.group_send(
-            self.room_group,
-            {"type": "location_stopped", "user": await self._public_user(self.user.id)},
-        )
+        payload = {"type": "location_stopped", "user": await self._public_user(self.user.id)}
+        for room_id in room_ids:
+            await self.channel_layer.group_send(f"location_room_{room_id}", payload)
 
-    async def _notify_others(self, message, type_):
-        def _create_for_others():
-            from rooms.models import Room, RoomMember
+    @staticmethod
+    @database_sync_to_async
+    def _user_room_ids(user_id):
+        from rooms.models import RoomMember
 
-            room = Room.objects.get(pk=self.room_id)
-            members = RoomMember.objects.filter(room_id=self.room_id).exclude(user_id=self.user.id)
+        return list(RoomMember.objects.filter(user_id=user_id).values_list("room_id", flat=True))
+
+    @database_sync_to_async
+    def _notify_rooms(self, room_ids, message, type_):
+        from rooms.models import Room, RoomMember
+
+        rooms = Room.objects.filter(pk__in=room_ids)
+        for room in rooms:
+            members = RoomMember.objects.filter(room=room).exclude(user_id=self.user.id)
             for membership in members.select_related("user"):
                 notification_services.create_notification(
                     membership.user,
@@ -130,8 +146,6 @@ class LocationConsumer(AsyncJsonWebsocketConsumer):
                     actor=self.user,
                     room=room,
                 )
-
-        await database_sync_to_async(_create_for_others)()
 
     # ------------------------------------------------------------------
     # Group event handlers
