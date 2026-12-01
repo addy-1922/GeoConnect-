@@ -1,6 +1,7 @@
 """GeoConnect accounts: authentication views (register / login / logout / me)."""
 
 from django.contrib.auth import get_user_model, login as django_login, logout as django_logout
+from django.db import IntegrityError
 from django.middleware.csrf import get_token
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
@@ -40,8 +41,11 @@ def register_view(request):
             email=serializer.validated_data["email"],
             password=serializer.validated_data["password"],
         )
-    except Exception as exc:
-        return Response({"detail": f"Could not create account: {exc}"}, status=status.HTTP_400_BAD_REQUEST)
+    except IntegrityError:
+        return Response(
+            {"detail": "An account with this username or email already exists."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     django_login(request, user)
     services.mark_seen(user)
