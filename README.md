@@ -195,7 +195,7 @@ REDIS_URL=redis://127.0.0.1:6379/0
 CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ```
 
-**Never commit `.env`.** A template lives at `.env.example`.
+**Never commit `.env`.** A template lives at `.env.example`. Local development supports the individual `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` and `DB_PORT` variables; production uses `DATABASE_URL`.
 
 ---
 
@@ -296,7 +296,7 @@ Backend (SQLite in-memory + in-memory channel layer):
 ```powershell
 cd backend
 $env:PYTHONPATH = "<path-to-test-settings>;<backend-path>"
-.venv\Scripts\python manage.py test --settings=test_settings
+python manage.py test --settings=test_settings
 ```
 
 Frontend (Vitest + Testing Library):
@@ -310,15 +310,20 @@ npm run lint      # oxlint
 
 ---
 
-## Development credentials (local only)
+## Create a local Django admin account
 
-| Resource | Username | Password |
-| --- | --- | --- |
-| PostgreSQL superuser | `postgres` | `GeoConnect123` |
-| PostgreSQL app user | `geo_connect` | `GeoConnect123` |
-| Django admin / superuser | `admin` | `GeoConnect123` |
+The repository intentionally contains no default admin or database passwords.
+After configuring your local database and applying migrations, create your own
+administrator account:
 
-These are development-only values for your local machine. Change them for anything public.
+```powershell
+cd backend
+.venv\Scripts\python manage.py createsuperuser
+```
+
+Do not reuse development passwords in production. Configure a unique
+`SECRET_KEY`, database password and Redis credentials through environment
+variables; never commit real credentials.
 
 ---
 
