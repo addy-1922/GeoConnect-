@@ -121,8 +121,8 @@ class RoomJoinView(APIView):
             services.join_room(request.user, room)
         except PermissionDenied as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
-        except Exception as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except PermissionDenied as exc:
+            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         return Response(
             RoomDetailSerializer(room, context={"request": request}).data
         )
@@ -134,7 +134,7 @@ class RoomLeaveView(RoomScopedView):
     def post(self, request, room_id):
         try:
             services.leave_room(request.user, self.room)
-        except Exception as exc:
+        except PermissionDenied as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         return Response({"detail": "You left the room."})
 
