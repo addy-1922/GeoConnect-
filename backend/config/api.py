@@ -46,8 +46,6 @@ def media_view(request, path):
 @csrf_exempt
 def health_view(request):
     """Lightweight liveness probe for the API server, DB and Redis."""
-    errors = []
-
     try:
         connection.ensure_connection()
         database = "connected"
