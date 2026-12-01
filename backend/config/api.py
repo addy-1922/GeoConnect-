@@ -6,6 +6,7 @@ confirm that the API server is reachable and that PostgreSQL + Redis answer.
 """
 
 from datetime import datetime, timezone
+import logging
 
 import redis
 from django.conf import settings
@@ -13,6 +14,8 @@ from django.db import connection
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.static import serve as django_serve
+
+logger = logging.getLogger(__name__)
 
 
 def spa_index_view(request):
@@ -32,10 +35,12 @@ def media_view(request, path):
     works in DEBUG)."""
     if settings.DEBUG:
         return django_serve(request, path, document_root=settings.MEDIA_ROOT)
-    media_file = settings.MEDIA_ROOT / path
-    if not media_file.exists():
+    media_root = settings.MEDIA_ROOT.resolve()
+    media_file = (media_root / path).resolve()
+    # Never allow a crafted path to read files outside MEDIA_ROOT.
+    if not media_file.is_relative_to(media_root) or not media_file.is_file():
         raise Http404("Not found.")
-    return FileResponse(open(media_file, "rb"))
+    return FileResponse(media_file.open("rb"))
 
 
 @csrf_exempt
@@ -46,17 +51,21 @@ def health_view(request):
     try:
         connection.ensure_connection()
         database = "connected"
-    except Exception as exc:  # pragma: no cover - defensive
+    except Exception:
         database = "error"
-        errors.append(f"database: {exc}")
+        logger.exception("GeoConnect health check: database connection failed")
 
+    client = None
     try:
-        client = redis.Redis.from_url(settings.REDIS_URL)
+        client = redis.Redis.from_url(settings.REDIS_URL, socket_connect_timeout=3, socket_timeout=3)
         client.ping()
         redis_status = "connected"
-    except Exception as exc:  # pragma: no cover - defensive
+    except Exception:
         redis_status = "error"
-        errors.append(f"redis: {exc}")
+        logger.exception("GeoConnect health check: Redis connection failed")
+    finally:
+        if client is not None:
+            client.close()
 
     ok = database == "connected" and redis_status == "connected"
 
@@ -68,7 +77,4 @@ def health_view(request):
         "redis": redis_status,
         "time": datetime.now(timezone.utc).isoformat(),
     }
-    if errors:
-        payload["errors"] = errors
-
     return JsonResponse(payload, status=200 if ok else 503)
