@@ -167,7 +167,7 @@ class RoomMembersView(RoomScopedView):
                 page_user,
                 role=serializer.validated_data.get("role", "MEMBER"),
             )
-        except Exception as exc:
+        except PermissionDenied as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         return Response(
             RoomMemberSerializer(membership).data,
@@ -191,7 +191,7 @@ class RoomMemberDetailView(RoomScopedView):
             membership = services.update_member_role(
                 request.user, self.room, target, serializer.validated_data["role"]
             )
-        except Exception as exc:
+        except PermissionDenied as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         return Response(RoomMemberSerializer(membership).data)
 
@@ -199,7 +199,7 @@ class RoomMemberDetailView(RoomScopedView):
         target = get_object_or_404(User, pk=user_id)
         try:
             services.remove_member(request.user, self.room, target)
-        except Exception as exc:
+        except PermissionDenied as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         return Response({"detail": "Member removed."}, status=status.HTTP_204_NO_CONTENT)
 
