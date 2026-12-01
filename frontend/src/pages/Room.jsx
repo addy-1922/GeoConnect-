@@ -422,7 +422,7 @@ function haversine(a, b) {
 
 function CreatePointPanel({ mode, lat, lng, onSubmit, onCancel }) {
   const [title, setTitle] = useState('')
-  const [type, setType] = useState('POINT')
+  const [type, setType] = useState('meeting_point')
   const [description, setDescription] = useState('')
   const [startTime, setStartTime] = useState('')
 
