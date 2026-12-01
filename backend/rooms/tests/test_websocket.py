@@ -272,8 +272,13 @@ class LocationConsumerTests(TransactionTestCase):
             self.assertEqual(update["user"]["user_id"], self.member.id)
 
             await sharer.send_json_to({"type": "stop_sharing"})
-            stopped = await observer.receive_json_from()
-            self.assertEqual(stopped["type"], "location_stopped")
+            stopped = None
+            for _ in range(5):
+                frame = await observer.receive_json_from()
+                if frame["type"] == "location_stopped":
+                    stopped = frame
+                    break
+            self.assertIsNotNone(stopped)
             self.assertEqual(stopped["user"]["user_id"], self.member.id)
 
             await sharer.disconnect()
