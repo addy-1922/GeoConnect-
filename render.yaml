@@ -5,6 +5,7 @@ services:
   - type: keyvalue
     name: geoconnect-redis
     plan: free
+    ipAllowList: [] # Internal Render services only; block public Redis access.
 
   - type: web
     name: geoconnect
