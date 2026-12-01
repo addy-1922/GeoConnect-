@@ -243,6 +243,45 @@ class LocationConsumerTests(TransactionTestCase):
         self.assertFalse(self.member.profile.is_sharing_location)
 
     @override_settings(CHANNEL_LAYERS=IN_MEMORY_LAYER)
+    def test_location_sharing_updates_all_member_rooms(self):
+        second_room = Room.objects.create(name="Second location room", created_by=self.owner)
+        RoomMember.objects.create(
+            room=second_room, user=self.owner, role=RoomMember.Role.OWNER
+        )
+        RoomMember.objects.create(
+            room=second_room, user=self.member, role=RoomMember.Role.MEMBER
+        )
+
+        async def scenario():
+            # The sharer is connected to room one; the observer is connected
+            # only to room two. Profile-wide sharing must reach both rooms.
+            sharer = WebsocketCommunicator(
+                ws_application(self.member), f"/ws/location/{self.room.id}/"
+            )
+            observer = WebsocketCommunicator(
+                ws_application(self.owner), f"/ws/location/{second_room.id}/"
+            )
+            self.assertTrue(await sharer.connect())
+            self.assertTrue(await observer.connect())
+
+            await sharer.send_json_to(
+                {"type": "location_update", "latitude": 40.7, "longitude": -74.0}
+            )
+            update = await observer.receive_json_from()
+            self.assertEqual(update["type"], "location_update")
+            self.assertEqual(update["user"]["user_id"], self.member.id)
+
+            await sharer.send_json_to({"type": "stop_sharing"})
+            stopped = await observer.receive_json_from()
+            self.assertEqual(stopped["type"], "location_stopped")
+            self.assertEqual(stopped["user"]["user_id"], self.member.id)
+
+            await sharer.disconnect()
+            await observer.disconnect()
+
+        asyncio.run(scenario())
+
+    @override_settings(CHANNEL_LAYERS=IN_MEMORY_LAYER)
     def test_bad_coordinates_rejected(self):
         async def scenario():
             comm = self._comms(self.member)[0]
