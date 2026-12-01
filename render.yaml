@@ -5,9 +5,6 @@ services:
   - type: keyvalue
     name: geoconnect-redis
     plan: free
-    ipAllowList:
-      - source: 0.0.0.0/0
-        description: everywhere
 
   - type: web
     name: geoconnect
@@ -19,7 +16,11 @@ services:
       - key: DEBUG
         value: "False"
       - key: ALLOWED_HOSTS
-        value: "*"
+        value: ".onrender.com"
+      - key: CSRF_TRUSTED_ORIGINS
+        value: "https://geoconnect.onrender.com"
+      - key: SECURE_SSL_REDIRECT
+        value: "True"
       - key: SECRET_KEY
         generateValue: true
       - key: DATABASE_URL
