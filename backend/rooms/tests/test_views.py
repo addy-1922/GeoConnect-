@@ -139,6 +139,30 @@ class RoleAndMemberTests(RoomTestBase):
         response = self._promote(other_admin, self.member, RoomMember.Role.MEMBER)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_admin_cannot_promote_member_to_admin(self):
+        RoomMember.objects.filter(room=self.room, user=self.member).update(
+            role=RoomMember.Role.ADMIN
+        )
+        response = self._promote(self.member, self.stranger, RoomMember.Role.ADMIN)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_admin_cannot_invite_another_admin(self):
+        RoomMember.objects.filter(room=self.room, user=self.member).update(
+            role=RoomMember.Role.ADMIN
+        )
+        self.client.force_authenticate(self.member)
+        response = self.client.post(
+            f"/api/rooms/{self.room.id}/members/",
+            {"username": "stranger", "role": RoomMember.Role.ADMIN},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(
+            RoomMember.objects.filter(
+                room=self.room, user=self.stranger, role=RoomMember.Role.ADMIN
+            ).exists()
+        )
+
     def test_owner_cannot_be_removed(self):
         self.client.force_authenticate(self.member)
         response = self.client.delete(f"/api/rooms/{self.room.id}/members/{self.owner.id}/")
