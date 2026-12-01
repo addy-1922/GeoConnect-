@@ -86,7 +86,18 @@ def leave_room(user, room):
 
 
 def add_member(actor, room, target_user, role=RoomMember.Role.MEMBER):
-    """An OWNER/ADMIN invites a user into the room."""
+    """An OWNER/ADMIN invites a user; only the OWNER can appoint ADMINs."""
+    actor_membership = get_membership(actor, room)
+    if actor_membership is None or actor_membership.role not in (
+        RoomMember.Role.OWNER,
+        RoomMember.Role.ADMIN,
+    ):
+        raise PermissionDenied("Only room admins and owners can add members.")
+    if role not in (RoomMember.Role.ADMIN, RoomMember.Role.MEMBER):
+        raise PermissionDenied("Only ADMIN or MEMBER roles can be assigned.")
+    if role == RoomMember.Role.ADMIN and actor_membership.role != RoomMember.Role.OWNER:
+        raise PermissionDenied("Only the room owner can appoint an admin.")
+
     existing = get_membership(target_user, room)
     if existing:
         return existing
@@ -116,6 +127,8 @@ def update_member_role(actor, room, target_user, new_role):
         raise PermissionDenied("You are not a member of this room.")
     if ROLE_PRIORITY[actor_membership.role] <= ROLE_PRIORITY[target.role]:
         raise PermissionDenied("You cannot change the role of a member at your level or above.")
+    if new_role == RoomMember.Role.ADMIN and actor_membership.role != RoomMember.Role.OWNER:
+        raise PermissionDenied("Only the room owner can appoint an admin.")
 
     target.role = new_role
     target.save(update_fields=["role", "joined_at"])
