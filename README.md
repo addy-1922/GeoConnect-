@@ -186,7 +186,7 @@ DEBUG=True
 
 DB_NAME=geoconnect
 DB_USER=geo_connect
-DB_PASSWORD=GeoConnect123
+DB_PASSWORD=change_me
 DB_HOST=127.0.0.1
 DB_PORT=5432
 
@@ -237,14 +237,14 @@ Key Value (all on the free tier, no credit card required).
 
 How it works:
 
-- `Dockerfile`: multi-stage — `node:20` builds the React app
+- `Dockerfile`: multi-stage — `node:22` builds the React app
   (`frontend/dist`), `python:3.13-slim` installs `backend/requirements.txt`,
   runs `migrate` + `collectstatic`, then launches **daphne** (ASGI, so WebSockets
   work) on `$PORT`.
 - The SPA is served by Django via WhiteNoise (`WHITENOISE_ROOT` →
   `backend/frontend_dist`) with an SPA fallback route; `/api`, `/ws`, `/media`
   are never swallowed by the fallback.
-- Env vars set by the Blueprint: `DEBUG=False`, `ALLOWED_HOSTS=*`,
+- Env vars set by the Blueprint: `DEBUG=False`, `ALLOWED_HOSTS=.onrender.com`,
   `SECRET_KEY` (auto-generated), `DATABASE_URL`, `REDIS_URL`.
 
 Free-tier caveats:
@@ -295,7 +295,6 @@ Backend (SQLite in-memory + in-memory channel layer):
 
 ```powershell
 cd backend
-$env:PYTHONPATH = "<path-to-test-settings>;<backend-path>"
 python manage.py test --settings=test_settings
 ```
 
