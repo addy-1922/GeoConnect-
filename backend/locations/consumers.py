@@ -155,10 +155,14 @@ class LocationConsumer(AsyncJsonWebsocketConsumer):
     # Group event handlers
     # ------------------------------------------------------------------
     async def location_update(self, event):
-        await self._send_if_member({"type": "location_update", **event})
+        # A queued packet may arrive after the sender has stopped sharing.
+        # Re-check the sender's current privacy flag before delivering it.
+        if await self._is_sharing(event.get("user", {}).get("user_id")):
+            await self._send_if_member({"type": "location_update", **event})
 
     async def location_shared(self, event):
-        await self._send_if_member({"type": "location_shared", **event})
+        if await self._is_sharing(event.get("user", {}).get("user_id")):
+            await self._send_if_member({"type": "location_shared", **event})
 
     async def location_stopped(self, event):
         await self._send_if_member({"type": "location_stopped", **event})
@@ -183,6 +187,17 @@ class LocationConsumer(AsyncJsonWebsocketConsumer):
         from rooms.models import RoomMember
 
         return RoomMember.objects.filter(room_id=room_id, user_id=user_id).exists()
+
+    @staticmethod
+    @database_sync_to_async
+    def _is_sharing(user_id):
+        if not user_id:
+            return False
+        from accounts.models import Profile
+
+        return Profile.objects.filter(
+            user_id=user_id, is_sharing_location=True
+        ).exists()
 
     @staticmethod
     @database_sync_to_async
