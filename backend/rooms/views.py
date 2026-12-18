@@ -121,8 +121,6 @@ class RoomJoinView(APIView):
             services.join_room(request.user, room)
         except PermissionDenied as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
-        except PermissionDenied as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         return Response(
             RoomDetailSerializer(room, context={"request": request}).data
         )

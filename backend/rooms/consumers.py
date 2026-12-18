@@ -39,7 +39,9 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
         await self.channel_layer.group_add(self.room_group, self.channel_name)
         await self.accept()
 
-        await sync_to_async(mark_online)(self.room_id, self.user.id)
+        room_sockets, _user_sockets = await sync_to_async(mark_online)(
+            self.room_id, self.user.id, self.channel_name
+        )
         await self._set_profile_status(self.user.id, Profile.Status.ONLINE)
         await self._mark_seen(self.user.id)
 
@@ -48,29 +50,40 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
             self.room_group,
             {"type": "presence", "online_ids": online},
         )
-        await self.channel_layer.group_send(
-            self.room_group,
-            {"type": "user_joined", "user": await self._public_user(self.user.id)},
-        )
+        # Multiple tabs/devices should produce one logical join event.
+        if room_sockets == 1:
+            await self.channel_layer.group_send(
+                self.room_group,
+                {"type": "user_joined", "user": await self._public_user(self.user.id)},
+            )
         await self.send_json(await self._room_snapshot())
 
     async def disconnect(self, code):
         room_group = getattr(self, "room_group", None)
         if room_group:
             await self.channel_layer.group_discard(room_group, self.channel_name)
-            await sync_to_async(mark_offline)(self.room_id, self.user.id)
+            room_sockets, user_sockets = await sync_to_async(mark_offline)(
+                self.room_id, self.user.id, self.channel_name
+            )
             online = await sync_to_async(online_user_ids)(self.room_id)
             await self.channel_layer.group_send(
                 room_group,
                 {"type": "presence", "online_ids": sorted(online)},
             )
-            await self.channel_layer.group_send(
-                room_group,
-                {"type": "user_left", "user": await self._public_user(self.user.id)},
-            )
-            await self._set_profile_status(self.user.id, Profile.Status.OFFLINE)
+            # Keep the logical user online while another tab/device remains.
+            if room_sockets == 0:
+                await self.channel_layer.group_send(
+                    room_group,
+                    {"type": "user_left", "user": await self._public_user(self.user.id)},
+                )
+            if user_sockets == 0:
+                await self._set_profile_status(self.user.id, Profile.Status.OFFLINE)
 
     async def receive_json(self, content, **kwargs):
+        # Membership can be revoked while a socket remains connected.
+        if not await self._ensure_member():
+            return
+
         msg_type = content.get("type")
         if msg_type == "chat_message":
             await self._handle_chat(content)
@@ -87,25 +100,25 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
     # Group event handlers (called by Channels when group messages arrive)
     # ------------------------------------------------------------------
     async def room_snapshot(self, event):
-        await self.send_json(event)
+        await self._send_if_member(event)
 
     async def user_joined(self, event):
-        await self.send_json({"type": "user_joined", "user": event["user"]})
+        await self._send_if_member({"type": "user_joined", "user": event["user"]})
 
     async def user_left(self, event):
-        await self.send_json({"type": "user_left", "user": event["user"]})
+        await self._send_if_member({"type": "user_left", "user": event["user"]})
 
     async def presence(self, event):
-        await self.send_json({"type": "presence", "online_ids": event["online_ids"]})
+        await self._send_if_member({"type": "presence", "online_ids": event["online_ids"]})
 
     async def chat_message(self, event):
-        await self.send_json({"type": "chat_message", "message": event["message"]})
+        await self._send_if_member({"type": "chat_message", "message": event["message"]})
 
     async def event_created(self, event):
-        await self.send_json({"type": "event_created", "event": event["event"]})
+        await self._send_if_member({"type": "event_created", "event": event["event"]})
 
     async def marker_created(self, event):
-        await self.send_json({"type": "marker_created", "marker": event["marker"]})
+        await self._send_if_member({"type": "marker_created", "marker": event["marker"]})
 
     # ------------------------------------------------------------------
     # Handlers
@@ -204,6 +217,17 @@ class RoomConsumer(AsyncJsonWebsocketConsumer):
         from .services import build_room_snapshot
 
         return await database_sync_to_async(build_room_snapshot)(self.user, self.room_id)
+
+    async def _ensure_member(self):
+        if await self._is_member(self.user.id, self.room_id):
+            return True
+        await self.channel_layer.group_discard(self.room_group, self.channel_name)
+        await self.close(code=4403)
+        return False
+
+    async def _send_if_member(self, payload):
+        if await self._ensure_member():
+            await self.send_json(payload)
 
     @staticmethod
     @database_sync_to_async
