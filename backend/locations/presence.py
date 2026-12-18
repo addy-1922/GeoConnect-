@@ -79,7 +79,8 @@ def mark_offline(room_id, user_id, channel_name):
         )
         return int(room_count), int(user_count)
     except Exception:
-        return 0, 0
+        # Unknown is safer than claiming the user is offline when Redis fails.
+        return None, None
 
 
 def online_user_ids(room_id):
