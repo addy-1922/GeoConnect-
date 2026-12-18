@@ -32,11 +32,20 @@ if not SECRET_KEY:
     else:
         raise RuntimeError("SECRET_KEY must be configured when DEBUG is False.")
 
+# Render injects RENDER_EXTERNAL_HOSTNAME for each deployed web service.
+# Prefer the exact service hostname; retain explicit ALLOWED_HOSTS for custom domains.
+render_hostname = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
 allowed_hosts = os.environ.get("ALLOWED_HOSTS", "").strip()
-if not allowed_hosts:
-    allowed_hosts = "localhost,127.0.0.1,testserver" if DEBUG else ".onrender.com"
-
-ALLOWED_HOSTS = [host.strip() for host in allowed_hosts.split(",") if host.strip()]
+if allowed_hosts:
+    ALLOWED_HOSTS = [host.strip() for host in allowed_hosts.split(",") if host.strip()]
+elif render_hostname:
+    ALLOWED_HOSTS = [render_hostname]
+else:
+    ALLOWED_HOSTS = (
+        ["localhost", "127.0.0.1", "testserver"]
+        if DEBUG
+        else [".onrender.com"]
+    )
 
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -298,14 +307,22 @@ CORS_ALLOW_CREDENTIALS = True
 # CSRF
 # ---------------------------------------------------------------------------
 
+# The React SPA and Django API are served from the same Render origin.
+# Add Render's assigned hostname automatically, plus any explicitly configured
+# frontend/custom origins (comma-separated) when deploying them separately.
+csrf_origins = os.environ.get(
+    "CSRF_TRUSTED_ORIGINS",
+    "http://localhost:5173,http://127.0.0.1:5173",
+)
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()
-    for origin in os.environ.get(
-        "CSRF_TRUSTED_ORIGINS",
-        "http://localhost:5173,http://127.0.0.1:5173",
-    ).split(",")
+    for origin in csrf_origins.split(",")
     if origin.strip()
 ]
+if render_hostname:
+    render_origin = f"https://{render_hostname}"
+    if render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(render_origin)
 
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_HTTPONLY = False
