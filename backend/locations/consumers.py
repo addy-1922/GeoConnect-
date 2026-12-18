@@ -52,6 +52,10 @@ class LocationConsumer(AsyncJsonWebsocketConsumer):
             await self.channel_layer.group_discard(room_group, self.channel_name)
 
     async def receive_json(self, content, **kwargs):
+        # Do not let a removed member keep publishing through an old socket.
+        if not await self._ensure_member():
+            return
+
         msg_type = content.get("type")
         if msg_type == "location_update":
             await self._handle_update(content)
@@ -151,17 +155,28 @@ class LocationConsumer(AsyncJsonWebsocketConsumer):
     # Group event handlers
     # ------------------------------------------------------------------
     async def location_update(self, event):
-        await self.send_json({"type": "location_update", **event})
+        await self._send_if_member({"type": "location_update", **event})
 
     async def location_shared(self, event):
-        await self.send_json({"type": "location_shared", **event})
+        await self._send_if_member({"type": "location_shared", **event})
 
     async def location_stopped(self, event):
-        await self.send_json({"type": "location_stopped", **event})
+        await self._send_if_member({"type": "location_stopped", **event})
 
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+    async def _ensure_member(self):
+        if await self._is_member(self.user.id, self.room_id):
+            return True
+        await self.channel_layer.group_discard(self.room_group, self.channel_name)
+        await self.close(code=4403)
+        return False
+
+    async def _send_if_member(self, payload):
+        if await self._ensure_member():
+            await self.send_json(payload)
+
     @staticmethod
     @database_sync_to_async
     def _is_member(user_id, room_id):
